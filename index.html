@@ -1,0 +1,1305 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>РП-Госуслуги | RolePlay Document Portal</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+<!-- Firebase SDK -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import {
+    getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, updateDoc, arrayUnion
+  } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyB5A3IJwbWlq0YBXa-SjIfqx3kZTxqzy6Q",
+    authDomain: "rp-gosuslugi.firebaseapp.com",
+    projectId: "rp-gosuslugi",
+    storageBucket: "rp-gosuslugi.firebasestorage.app",
+    messagingSenderId: "12613387569",
+    appId: "1:12613387569:web:971a3fd6d4f8bddc2ddc10"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+
+  // ============================================================
+  // DB LAYER — wraps Firestore
+  // ============================================================
+  window.FS = {
+    async getUser(login) {
+      const snap = await getDoc(doc(db, 'users', login));
+      return snap.exists() ? snap.data() : null;
+    },
+    async setUser(login, data) {
+      await setDoc(doc(db, 'users', login), data);
+    },
+    async updateUser(login, data) {
+      await updateDoc(doc(db, 'users', login), data);
+    },
+    async deleteUser(login) {
+      await deleteDoc(doc(db, 'users', login));
+    },
+    async getAllUsers() {
+      const snap = await getDocs(collection(db, 'users'));
+      const result = {};
+      snap.forEach(d => result[d.id] = d.data());
+      return result;
+    },
+    async getNotifs(login) {
+      const snap = await getDoc(doc(db, 'notifs', login));
+      return snap.exists() ? (snap.data().list || []) : [];
+    },
+    async setNotifs(login, list) {
+      await setDoc(doc(db, 'notifs', login), { list });
+    }
+  };
+
+  window.firebaseReady = true;
+  window.dispatchEvent(new Event('firebase-ready'));
+</script>
+
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --surface: #111827;
+    --surface2: #1a2235;
+    --border: #1e3a5f;
+    --accent: #0d6efd;
+    --accent2: #00c9a7;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --text: #e2e8f0;
+    --text-dim: #64748b;
+    --text-muted: #94a3b8;
+    --green: #22c55e;
+    --stamp: rgba(0,201,167,0.12);
+    --gold: #fbbf24;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'IBM Plex Sans', sans-serif; min-height: 100vh; }
+
+  /* LOADING OVERLAY */
+  #loadingOverlay {
+    position: fixed; inset: 0;
+    background: var(--bg);
+    z-index: 9999;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+  }
+  #loadingOverlay.hidden { display: none; }
+  .spinner {
+    width: 48px; height: 48px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: var(--text-muted); }
+
+  /* FICTION BANNER */
+  .fiction-banner {
+    background: linear-gradient(90deg, #7c2d12, #991b1b, #7c2d12);
+    border-bottom: 2px solid #ef4444;
+    padding: 10px 20px;
+    text-align: center;
+    font-size: 12px;
+    font-family: 'IBM Plex Mono', monospace;
+    color: #fca5a5;
+    letter-spacing: 0.05em;
+    position: sticky; top: 0; z-index: 1000;
+  }
+  .fiction-banner strong { color: #fff; }
+
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 32px;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 64px; position: sticky; top: 40px; z-index: 999;
+  }
+  .logo { display: flex; align-items: center; gap: 14px; }
+  .logo-emblem { width: 42px; height: 42px; background: linear-gradient(135deg, var(--accent), var(--accent2)); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; color: #fff; font-family: 'IBM Plex Mono', monospace; }
+  .logo-text h1 { font-size: 15px; font-weight: 700; }
+  .logo-text p { font-size: 10px; color: var(--text-dim); font-family: 'IBM Plex Mono', monospace; text-transform: uppercase; letter-spacing: 0.1em; }
+  .header-actions { display: flex; align-items: center; gap: 12px; }
+
+  /* NOTIF BELL */
+  .notif-bell { position: relative; cursor: pointer; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; font-size: 16px; transition: all 0.2s; }
+  .notif-bell:hover { border-color: var(--accent); }
+  .notif-badge { position: absolute; top: -4px; right: -4px; background: var(--danger); color: #fff; font-size: 10px; font-weight: 700; width: 16px; height: 16px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: 'IBM Plex Mono', monospace; }
+  .notif-panel { position: fixed; top: 112px; right: 16px; width: 340px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; z-index: 4000; display: none; box-shadow: 0 20px 60px rgba(0,0,0,0.5); overflow: hidden; }
+  .notif-panel.open { display: block; }
+  .notif-panel-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  .notif-panel-header h3 { font-size: 14px; font-weight: 700; }
+  .notif-clear { font-size: 11px; color: var(--accent); cursor: pointer; }
+  .notif-list { max-height: 360px; overflow-y: auto; }
+  .notif-item { padding: 14px 20px; border-bottom: 1px solid var(--border); display: flex; gap: 12px; }
+  .notif-item.unread { background: rgba(13,110,253,0.05); }
+  .notif-icon { font-size: 20px; flex-shrink: 0; }
+  .notif-content { flex: 1; }
+  .notif-title { font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+  .notif-text { font-size: 12px; color: var(--text-muted); line-height: 1.4; }
+  .notif-time { font-size: 10px; color: var(--text-dim); margin-top: 4px; font-family: 'IBM Plex Mono', monospace; }
+  .notif-empty { padding: 32px; text-align: center; color: var(--text-dim); font-size: 13px; }
+
+  .btn { padding: 8px 18px; border-radius: 8px; border: none; cursor: pointer; font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; font-weight: 600; transition: all 0.2s; }
+  .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text-muted); }
+  .btn-outline:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #1a7df8; }
+  .btn-success { background: var(--green); color: #fff; }
+  .btn-success:hover { background: #16a34a; }
+  .btn-danger { background: var(--danger); color: #fff; }
+
+  nav { background: var(--surface2); border-bottom: 1px solid var(--border); padding: 0 32px; display: flex; gap: 4px; overflow-x: auto; }
+  .nav-tab { padding: 14px 18px; font-size: 13px; color: var(--text-muted); cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.2s; white-space: nowrap; font-weight: 500; }
+  .nav-tab:hover { color: var(--text); }
+  .nav-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  main { max-width: 1100px; margin: 0 auto; padding: 40px 20px 80px; }
+
+  .hero { text-align: center; padding: 50px 20px 40px; position: relative; }
+  .hero::before { content: ''; position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 400px; height: 200px; background: radial-gradient(ellipse, rgba(13,110,253,0.15), transparent 70%); pointer-events: none; }
+  .hero-badge { display: inline-block; background: var(--stamp); border: 1px solid var(--accent2); color: var(--accent2); padding: 4px 14px; border-radius: 20px; font-size: 11px; font-family: 'IBM Plex Mono', monospace; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 16px; }
+  .hero h2 { font-size: 38px; font-weight: 700; line-height: 1.2; margin-bottom: 12px; }
+  .hero h2 span { color: var(--accent); }
+  .hero p { color: var(--text-muted); font-size: 15px; max-width: 480px; margin: 0 auto; }
+
+  .section-title { font-size: 13px; font-family: 'IBM Plex Mono', monospace; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.12em; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }
+  .section-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  .doc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-bottom: 48px; }
+  .doc-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; cursor: pointer; transition: all 0.25s; position: relative; overflow: hidden; }
+  .doc-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--card-color, var(--accent)); border-radius: 16px 16px 0 0; }
+  .doc-card:hover { border-color: var(--card-color, var(--accent)); transform: translateY(-3px); box-shadow: 0 12px 32px rgba(0,0,0,0.4); }
+  .doc-card.locked { opacity: 0.55; cursor: not-allowed; }
+  .doc-card.locked:hover { transform: none; }
+  .doc-icon { width: 52px; height: 52px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 24px; margin-bottom: 16px; }
+  .doc-title { font-size: 17px; font-weight: 700; margin-bottom: 6px; }
+  .doc-desc { font-size: 13px; color: var(--text-muted); line-height: 1.5; margin-bottom: 16px; }
+  .doc-meta { display: flex; justify-content: space-between; align-items: center; }
+  .doc-price { font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 700; color: var(--gold); }
+  .doc-status { font-size: 11px; padding: 3px 10px; border-radius: 20px; font-family: 'IBM Plex Mono', monospace; }
+  .status-available { background: rgba(34,197,94,0.1); color: var(--green); border: 1px solid rgba(34,197,94,0.3); }
+  .status-locked { background: rgba(239,68,68,0.1); color: var(--danger); border: 1px solid rgba(239,68,68,0.3); }
+  .status-owned { background: rgba(0,201,167,0.1); color: var(--accent2); border: 1px solid rgba(0,201,167,0.3); }
+  .req-chain { font-size: 11px; color: var(--warn); margin-top: 8px; font-family: 'IBM Plex Mono', monospace; }
+
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(6px); z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 20px; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+  .modal-overlay.active { opacity: 1; pointer-events: all; }
+  .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 32px; max-width: 520px; width: 100%; transform: scale(0.95) translateY(10px); transition: transform 0.25s; max-height: 90vh; overflow-y: auto; }
+  .modal-overlay.active .modal { transform: scale(1) translateY(0); }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+  .modal-title { font-size: 18px; font-weight: 700; }
+  .modal-close { background: var(--surface2); border: none; color: var(--text-muted); width: 32px; height: 32px; border-radius: 8px; cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; }
+  .modal-close:hover { color: var(--text); }
+
+  .form-group { margin-bottom: 18px; }
+  .form-label { font-size: 12px; color: var(--text-muted); font-family: 'IBM Plex Mono', monospace; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px; display: block; }
+  .form-input { width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; color: var(--text); font-family: 'IBM Plex Sans', sans-serif; font-size: 14px; outline: none; transition: border-color 0.2s; }
+  .form-input:focus { border-color: var(--accent); }
+  .form-input::placeholder { color: var(--text-dim); }
+  select.form-input option { background: var(--surface); }
+
+  .cost-display { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+  .cost-label { font-size: 13px; color: var(--text-muted); }
+  .cost-amount { font-family: 'IBM Plex Mono', monospace; font-weight: 700; color: var(--gold); font-size: 16px; }
+
+  .doc-output { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 32px; width: 100%; position: relative; overflow: hidden; }
+  .doc-output::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(45deg, transparent, transparent 20px, rgba(255,255,255,0.01) 20px, rgba(255,255,255,0.01) 21px); pointer-events: none; }
+  .doc-output-header { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--border); }
+  .doc-output-emblem { width: 56px; height: 56px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 28px; flex-shrink: 0; }
+  .doc-output-meta h3 { font-size: 18px; font-weight: 700; }
+  .doc-output-meta p { font-size: 11px; color: var(--text-dim); font-family: 'IBM Plex Mono', monospace; margin-top: 3px; }
+  .doc-output-photo { width: 90px; height: 110px; border-radius: 10px; background: var(--surface2); border: 2px solid var(--border); float: right; margin-left: 16px; display: flex; align-items: center; justify-content: center; font-size: 36px; flex-shrink: 0; overflow: hidden; }
+  .doc-output-photo img { width: 100%; height: 100%; object-fit: cover; }
+  .doc-field { margin-bottom: 14px; }
+  .doc-field label { font-size: 10px; color: var(--text-dim); font-family: 'IBM Plex Mono', monospace; text-transform: uppercase; letter-spacing: 0.1em; display: block; margin-bottom: 3px; }
+  .doc-field span { font-size: 14px; font-weight: 600; color: var(--text); }
+  .doc-id-chip { display: inline-block; background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 6px; letter-spacing: 0.1em; }
+  .doc-stamp { position: absolute; right: 24px; bottom: 24px; width: 80px; height: 80px; border: 3px solid; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; font-family: 'IBM Plex Mono', monospace; text-align: center; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; line-height: 1.2; opacity: 0.35; transform: rotate(-15deg); padding: 8px; }
+
+  .login-page { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 60vh; padding: 40px 20px; }
+  .login-box { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 36px; width: 100%; max-width: 380px; }
+  .login-box h2 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+  .login-box p { font-size: 13px; color: var(--text-muted); margin-bottom: 28px; }
+
+  .my-docs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .user-bar { background: rgba(13,110,253,0.05); border: 1px solid rgba(13,110,253,0.2); border-radius: 12px; padding: 14px 20px; display: flex; align-items: center; gap: 16px; margin-bottom: 32px; flex-wrap: wrap; }
+  .avatar { width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2)); display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; overflow: hidden; }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .user-bar .info { flex: 1; }
+  .user-bar .info strong { font-size: 15px; font-weight: 700; display: block; }
+  .user-bar .info span { font-size: 12px; color: var(--text-muted); font-family: 'IBM Plex Mono', monospace; }
+  .passport-id { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 700; color: var(--accent); letter-spacing: 0.08em; }
+
+  .admin-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .admin-table th { text-align: left; padding: 10px 14px; color: var(--text-dim); font-family: 'IBM Plex Mono', monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; border-bottom: 1px solid var(--border); }
+  .admin-table td { padding: 12px 14px; border-bottom: 1px solid var(--border); color: var(--text); }
+  .admin-table tr:hover td { background: var(--surface2); }
+
+  .chain-progress { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px 24px; margin-bottom: 32px; }
+  .chain-progress h3 { font-size: 14px; font-weight: 600; margin-bottom: 16px; color: var(--text-muted); }
+  .chain-steps { display: flex; align-items: center; flex-wrap: wrap; }
+  .chain-step { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1; min-width: 80px; }
+  .chain-step-icon { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; border: 2px solid var(--border); background: var(--bg); transition: all 0.3s; }
+  .chain-step.done .chain-step-icon { border-color: var(--green); background: rgba(34,197,94,0.1); }
+  .chain-step.active .chain-step-icon { border-color: var(--accent); background: rgba(13,110,253,0.1); animation: pulse 2s infinite; }
+  .chain-step-label { font-size: 11px; color: var(--text-dim); text-align: center; font-family: 'IBM Plex Mono', monospace; }
+  .chain-step.done .chain-step-label { color: var(--green); }
+  .chain-step.active .chain-step-label { color: var(--accent); }
+  .chain-connector { flex: 1; height: 2px; background: var(--border); align-self: flex-start; margin-top: 20px; max-width: 40px; min-width: 10px; }
+  .chain-connector.done { background: var(--green); }
+
+  @keyframes pulse { 0%,100%{box-shadow:0 0 0 0 rgba(13,110,253,0.4);}50%{box-shadow:0 0 0 6px rgba(13,110,253,0);} }
+
+  .photo-upload-area { width: 100%; height: 120px; border: 2px dashed var(--border); border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: border-color 0.2s; gap: 8px; position: relative; overflow: hidden; }
+  .photo-upload-area:hover { border-color: var(--accent); }
+  .photo-upload-area input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .photo-upload-area span { font-size: 12px; color: var(--text-dim); }
+  .photo-upload-area .photo-preview { position: absolute; inset: 0; object-fit: cover; width: 100%; height: 100%; display: none; }
+  .photo-upload-area.has-photo .photo-preview { display: block; }
+  .photo-upload-area.has-photo span, .photo-upload-area.has-photo .upload-icon { display: none; }
+
+  .page { display: none; }
+  .page.active { display: block; }
+  .error-msg { color: var(--danger); font-size: 12px; margin-top: 6px; }
+  .alert-box { background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.3); border-radius: 12px; padding: 16px 20px; font-size: 13px; color: var(--warn); display: flex; gap: 12px; align-items: flex-start; }
+  .alert-box .alert-icon { font-size: 18px; flex-shrink: 0; }
+
+  .toast { position: fixed; bottom: 24px; right: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 20px; font-size: 13px; z-index: 5000; transform: translateY(80px); opacity: 0; transition: all 0.3s; max-width: 320px; }
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast.success { border-color: var(--green); }
+  .toast.error { border-color: var(--danger); }
+
+  /* BANK */
+  .bank-header { background: linear-gradient(135deg, #0a2a1a, #0d3b2a, #0a2a1a); border: 1px solid #1a5c3a; border-radius: 20px; padding: 28px 32px; margin-bottom: 28px; position: relative; overflow: hidden; }
+  .bank-header::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(45deg, transparent, transparent 30px, rgba(34,197,94,0.03) 30px, rgba(34,197,94,0.03) 31px); }
+  .bank-balance-label { font-size: 12px; color: #4ade80; font-family: 'IBM Plex Mono', monospace; text-transform: uppercase; letter-spacing: 0.15em; margin-bottom: 8px; }
+  .bank-balance { font-size: 42px; font-weight: 700; color: #22c55e; font-family: 'IBM Plex Mono', monospace; line-height: 1; margin-bottom: 6px; }
+  .bank-balance span { font-size: 20px; }
+  .bank-card-num { font-size: 13px; color: #4ade80; font-family: 'IBM Plex Mono', monospace; opacity: 0.7; }
+  .bank-actions-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 28px; }
+  .bank-action-btn { flex: 1; min-width: 120px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px; cursor: pointer; text-align: center; transition: all 0.2s; color: var(--text); font-family: 'IBM Plex Sans', sans-serif; }
+  .bank-action-btn:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.3); }
+  .bank-action-btn .icon { font-size: 24px; margin-bottom: 8px; }
+  .bank-action-btn .label { font-size: 13px; font-weight: 600; }
+  .bank-action-btn .desc { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+  .bank-tx-list { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+  .bank-tx-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  .bank-tx-item { padding: 14px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 14px; transition: background 0.15s; }
+  .bank-tx-item:last-child { border-bottom: none; }
+  .bank-tx-item:hover { background: var(--surface2); }
+  .bank-tx-icon { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .bank-tx-icon.in { background: rgba(34,197,94,0.1); }
+  .bank-tx-icon.out { background: rgba(239,68,68,0.1); }
+  .bank-tx-info { flex: 1; }
+  .bank-tx-title { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+  .bank-tx-comment { font-size: 11px; color: var(--text-muted); }
+  .bank-tx-date { font-size: 10px; color: var(--text-dim); font-family: 'IBM Plex Mono', monospace; margin-top: 2px; }
+  .bank-tx-amount { font-family: 'IBM Plex Mono', monospace; font-size: 15px; font-weight: 700; flex-shrink: 0; }
+  .bank-tx-amount.in { color: var(--green); }
+  .bank-tx-amount.out { color: var(--danger); }
+  .bank-empty { padding: 48px; text-align: center; color: var(--text-dim); font-size: 13px; }
+
+  @media (max-width: 600px) {
+    header { padding: 0 16px; }
+    .hero h2 { font-size: 26px; }
+    nav { padding: 0 8px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- LOADING OVERLAY -->
+<div id="loadingOverlay">
+  <div class="spinner"></div>
+  <div class="loading-text">Подключение к серверу...</div>
+</div>
+
+<div class="fiction-banner">
+  ⚠️ <strong>ВНИМАНИЕ: ЭТО ВЫМЫСЕЛ ДЛЯ ROLEPLAY.</strong> Все документы, банковские операции и данные являются выдуманными.
+</div>
+
+<header>
+  <div class="logo">
+    <div class="logo-emblem">ГУ</div>
+    <div class="logo-text">
+      <h1>РП-Госуслуги</h1>
+      <p>RolePlay Document Portal · v3.1 Cloud</p>
+    </div>
+  </div>
+  <div class="header-actions" id="headerActions">
+    <button class="btn btn-outline" onclick="showPage('loginPage')">Войти</button>
+  </div>
+</header>
+
+<!-- NOTIFICATIONS PANEL -->
+<div class="notif-panel" id="notifPanel">
+  <div class="notif-panel-header">
+    <h3>🔔 Уведомления</h3>
+    <span class="notif-clear" onclick="clearNotifs()">Очистить всё</span>
+  </div>
+  <div class="notif-list" id="notifList">
+    <div class="notif-empty">Нет уведомлений</div>
+  </div>
+</div>
+
+<nav id="mainNav" style="display:none">
+  <div class="nav-tab active" onclick="switchTab(this,'catalogPage')">🏠 Каталог</div>
+  <div class="nav-tab" onclick="switchTab(this,'myDocsPage')">📋 Мои документы</div>
+  <div class="nav-tab" onclick="switchTab(this,'bankPage')">🏦 Банк</div>
+  <div class="nav-tab" onclick="switchTab(this,'profilePage')">👤 Профиль</div>
+  <div class="nav-tab" id="adminNavTab" style="display:none" onclick="switchTab(this,'adminPage')">🔐 Администратор</div>
+</nav>
+
+<main>
+
+<!-- LOGIN PAGE -->
+<div class="page active" id="loginPage">
+  <div class="login-page">
+    <div class="login-box">
+      <div style="font-size:36px;text-align:center;margin-bottom:16px">🏛️</div>
+      <h2 style="text-align:center">Вход в портал</h2>
+      <p style="text-align:center">Данные синхронизируются между всеми устройствами ☁️</p>
+      <div class="form-group">
+        <label class="form-label">Логин</label>
+        <input class="form-input" id="loginUsername" placeholder="Имя персонажа">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Пароль</label>
+        <input class="form-input" type="password" id="loginPassword" placeholder="Пароль" onkeydown="if(event.key==='Enter')doLogin()">
+      </div>
+      <div id="loginError" class="error-msg" style="margin-bottom:12px"></div>
+      <button class="btn btn-primary" style="width:100%;padding:12px" onclick="doLogin()">Войти</button>
+      <div style="text-align:center;margin-top:16px">
+        <span style="font-size:13px;color:var(--text-muted)">Нет аккаунта? </span>
+        <span style="font-size:13px;color:var(--accent);cursor:pointer" onclick="showPage('registerPage')">Создать паспорт</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- REGISTER PAGE -->
+<div class="page" id="registerPage">
+  <div class="login-page">
+    <div class="login-box" style="max-width:520px">
+      <div style="font-size:36px;text-align:center;margin-bottom:16px">📄</div>
+      <h2 style="text-align:center">Создание паспорта</h2>
+      <p style="text-align:center">Данные сохраняются в облаке ☁️</p>
+
+      <div style="margin-bottom:18px">
+        <label class="form-label">Фото персонажа</label>
+        <div class="photo-upload-area" id="photoUploadReg">
+          <input type="file" accept="image/*" onchange="handlePhotoUpload(this,'photoUploadReg','regPhotoData')">
+          <span class="upload-icon" style="font-size:28px">📷</span>
+          <span>Загрузить фото (опционально)</span>
+          <img class="photo-preview" id="regPhotoPreview">
+        </div>
+        <input type="hidden" id="regPhotoData">
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="form-group"><label class="form-label">Имя</label><input class="form-input" id="regFirstName" placeholder="Иван"></div>
+        <div class="form-group"><label class="form-label">Фамилия</label><input class="form-input" id="regLastName" placeholder="Иванов"></div>
+      </div>
+      <div class="form-group"><label class="form-label">Отчество</label><input class="form-input" id="regMiddleName" placeholder="Иванович (опционально)"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="form-group"><label class="form-label">Дата рождения</label><input class="form-input" type="date" id="regDob"></div>
+        <div class="form-group"><label class="form-label">Пол</label>
+          <select class="form-input" id="regGender">
+            <option value="М">Мужской</option>
+            <option value="Ж">Женский</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="form-group"><label class="form-label">Место рождения</label><input class="form-input" id="regBirthPlace" placeholder="РП-Сити"></div>
+        <div class="form-group"><label class="form-label">Семейное положение</label>
+          <select class="form-input" id="regMaritalStatus" onchange="document.getElementById('spouseGroup').style.display=this.value==='Женат / Замужем'?'block':'none'">
+            <option value="Холост / Не замужем">Холост / Не замужем</option>
+            <option value="Женат / Замужем">Женат / Замужем</option>
+            <option value="Разведён / Разведена">Разведён / Разведена</option>
+            <option value="Вдовец / Вдова">Вдовец / Вдова</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group" id="spouseGroup" style="display:none">
+        <label class="form-label">ФИО супруга/супруги</label>
+        <input class="form-input" id="regSpouse" placeholder="Иванова Мария Петровна">
+      </div>
+      <div class="form-group"><label class="form-label">Логин</label><input class="form-input" id="regLogin" placeholder="my_character"></div>
+      <div class="form-group"><label class="form-label">Пароль</label><input class="form-input" type="password" id="regPassword" placeholder="Минимум 6 символов"></div>
+      <div id="regError" class="error-msg" style="margin-bottom:12px"></div>
+      <button class="btn btn-success" style="width:100%;padding:12px" onclick="doRegister()">Создать паспорт</button>
+      <div style="text-align:center;margin-top:16px">
+        <span style="font-size:13px;color:var(--accent);cursor:pointer" onclick="showPage('loginPage')">← Назад к входу</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- CATALOG PAGE -->
+<div class="page" id="catalogPage">
+  <div class="hero">
+    <div class="hero-badge">🏙️ RolePlay City · Документооборот</div>
+    <h2>Портал <span>Государственных Услуг</span></h2>
+    <p>Оформляйте документы персонажа онлайн. Данные синхронизируются на всех устройствах.</p>
+  </div>
+  <div id="chainProgress"></div>
+  <p class="section-title">Доступные документы</p>
+  <div class="doc-grid" id="docCatalog"></div>
+</div>
+
+<!-- MY DOCS PAGE -->
+<div class="page" id="myDocsPage">
+  <h2 style="font-size:22px;font-weight:700;margin-bottom:8px">Мои документы</h2>
+  <p style="color:var(--text-muted);font-size:13px;margin-bottom:24px">Все оформленные документы вашего персонажа</p>
+  <div id="userBar"></div>
+  <div class="my-docs-grid" id="myDocsGrid"></div>
+</div>
+
+<!-- BANK PAGE -->
+<div class="page" id="bankPage">
+  <h2 style="font-size:22px;font-weight:700;margin-bottom:8px">🏦 РП-Банк</h2>
+  <p style="color:var(--text-muted);font-size:13px;margin-bottom:24px">Виртуальный банк вашего персонажа</p>
+  <div id="bankContent"></div>
+</div>
+
+<!-- PROFILE PAGE -->
+<div class="page" id="profilePage">
+  <h2 style="font-size:22px;font-weight:700;margin-bottom:24px">Профиль персонажа</h2>
+  <div id="profileContent"></div>
+</div>
+
+<!-- ADMIN PAGE -->
+<div class="page" id="adminPage">
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:24px">
+    <span style="font-size:28px">🔐</span>
+    <div>
+      <h2 style="font-size:22px;font-weight:700">Панель администратора</h2>
+      <p style="color:var(--text-muted);font-size:13px">Управление аккаунтами и документами</p>
+    </div>
+  </div>
+  <div id="adminContent"></div>
+</div>
+
+</main>
+
+<!-- MODALS -->
+<div class="modal-overlay" id="buyModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="buyModalTitle">Оформление документа</div>
+      <button class="modal-close" onclick="closeModal('buyModal')">✕</button>
+    </div>
+    <div id="buyModalBody"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="docViewModal">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-header">
+      <div class="modal-title" id="docViewTitle">Документ</div>
+      <button class="modal-close" onclick="closeModal('docViewModal')">✕</button>
+    </div>
+    <div id="docViewBody"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="depositModal">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-header">
+      <div class="modal-title">💰 Пополнение счёта</div>
+      <button class="modal-close" onclick="closeModal('depositModal')">✕</button>
+    </div>
+    <div class="form-group"><label class="form-label">Сумма (RP$)</label><input class="form-input" type="number" id="depositAmount" placeholder="1000" min="1"></div>
+    <div class="form-group"><label class="form-label">Комментарий</label><input class="form-input" id="depositComment" placeholder="Зарплата, продажа..."></div>
+    <button class="btn btn-success" style="width:100%;padding:12px;margin-top:8px" onclick="doDeposit()">✅ Пополнить</button>
+    <p style="text-align:center;font-size:11px;color:var(--text-dim);margin-top:10px">Только для RolePlay</p>
+  </div>
+</div>
+
+<div class="modal-overlay" id="transferModal">
+  <div class="modal" style="max-width:440px">
+    <div class="modal-header">
+      <div class="modal-title">📤 Перевод средств</div>
+      <button class="modal-close" onclick="closeModal('transferModal')">✕</button>
+    </div>
+    <div class="form-group"><label class="form-label">Логин получателя</label><input class="form-input" id="transferTarget" placeholder="login_получателя"></div>
+    <div class="form-group"><label class="form-label">Сумма (RP$)</label><input class="form-input" type="number" id="transferAmount" placeholder="500" min="1"></div>
+    <div class="form-group"><label class="form-label">Комментарий к переводу</label><input class="form-input" id="transferComment" placeholder="За услугу, долг..."></div>
+    <div id="transferError" class="error-msg" style="margin-bottom:12px"></div>
+    <button class="btn btn-primary" style="width:100%;padding:12px;margin-top:8px" onclick="doTransfer()">📤 Отправить</button>
+    <p style="text-align:center;font-size:11px;color:var(--text-dim);margin-top:10px">Только для RolePlay</p>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ============================================================
+// WAIT FOR FIREBASE THEN INIT
+// ============================================================
+const DOC_TYPES = [
+  { id:'passport', title:'Паспорт гражданина', icon:'🪪', color:'#0d6efd', iconBg:'rgba(13,110,253,0.12)', desc:'Основной удостоверяющий документ. Требуется для всех остальных.', price:500, requires:null, stampText:'ВЫДАН\nРП-МФЦ', stampColor:'#0d6efd', serial:'RP' },
+  { id:'driver', title:'Водительское удостоверение', icon:'🚗', color:'#22c55e', iconBg:'rgba(34,197,94,0.12)', desc:'Разрешение на управление ТС. Требует паспорт.', price:1200, requires:'passport', stampText:'ГИБДД\nРП-СИТИ', stampColor:'#22c55e', serial:'ВУ', categories:['A','B','C','D','BE','CE'] },
+  { id:'weapon', title:'Лицензия на оружие', icon:'🔫', color:'#ef4444', iconBg:'rgba(239,68,68,0.12)', desc:'Разрешение на оружие. Требует паспорт и права.', price:3500, requires:'driver', stampText:'ЛИЦЕНЗИЯ\nРОСГВАРДИЯ', stampColor:'#ef4444', serial:'ЛО', weaponTypes:['Пистолет','Дробовик','Охотничье ружьё','Карабин'] }
+];
+
+const ADMIN_ACCOUNTS = [{ login:'Dfafaf', password:'qqqq1111' }];
+
+let currentUser = null;
+// session stored locally just to remember login/pass — actual data always from Firestore
+const LOCAL = {
+  get: k => { try { return JSON.parse(localStorage.getItem('rpsess_'+k)); } catch { return null; } },
+  set: (k,v) => localStorage.setItem('rpsess_'+k, JSON.stringify(v)),
+  del: k => localStorage.removeItem('rpsess_'+k)
+};
+
+function hideLoading() {
+  document.getElementById('loadingOverlay').classList.add('hidden');
+}
+
+async function init() {
+  // wait for firebase module
+  if (!window.firebaseReady) {
+    await new Promise(r => window.addEventListener('firebase-ready', r, {once:true}));
+  }
+
+  const saved = LOCAL.get('session');
+  if (saved) {
+    const adminMatch = ADMIN_ACCOUNTS.find(a => a.login === saved.login && a.password === saved.pass);
+    if (adminMatch) {
+      currentUser = { login: saved.login, isAdmin: true, firstName:'Администратор', lastName:'', passportId:'ADMIN' };
+      applyLoggedIn();
+      hideLoading();
+      showPage('adminPage');
+      return;
+    }
+    try {
+      const u = await window.FS.getUser(saved.login);
+      if (u && u.password === saved.pass) {
+        currentUser = { ...u, login: saved.login };
+        applyLoggedIn();
+        hideLoading();
+        showPage('catalogPage');
+        return;
+      }
+    } catch(e) {}
+    LOCAL.del('session');
+  }
+  hideLoading();
+}
+
+// ============================================================
+// AUTH
+// ============================================================
+async function doLogin() {
+  const login = document.getElementById('loginUsername').value.trim();
+  const pass = document.getElementById('loginPassword').value;
+  const errEl = document.getElementById('loginError');
+  errEl.textContent = '';
+
+  const adminMatch = ADMIN_ACCOUNTS.find(a => a.login === login && a.password === pass);
+  if (adminMatch) {
+    currentUser = { login, isAdmin:true, firstName:'Администратор', lastName:'', passportId:'ADMIN' };
+    LOCAL.set('session', { login, pass });
+    applyLoggedIn();
+    switchTab(document.querySelector('.nav-tab'), 'adminPage');
+    renderAdminPage();
+    return;
+  }
+
+  showLoading('Вход...');
+  try {
+    const u = await window.FS.getUser(login);
+    if (!u) { errEl.textContent = 'Пользователь не найден'; hideLoading(); return; }
+    if (u.password !== pass) { errEl.textContent = 'Неверный пароль'; hideLoading(); return; }
+    currentUser = { ...u, login };
+    LOCAL.set('session', { login, pass });
+    applyLoggedIn();
+    hideLoading();
+    showPage('catalogPage');
+  } catch(e) {
+    errEl.textContent = 'Ошибка подключения: ' + e.message;
+    hideLoading();
+  }
+}
+
+function showLoading(msg) {
+  const el = document.getElementById('loadingOverlay');
+  el.querySelector('.loading-text').textContent = msg || 'Загрузка...';
+  el.classList.remove('hidden');
+}
+
+async function doRegister() {
+  const fn = document.getElementById('regFirstName').value.trim();
+  const ln = document.getElementById('regLastName').value.trim();
+  const mn = document.getElementById('regMiddleName').value.trim();
+  const dob = document.getElementById('regDob').value;
+  const gender = document.getElementById('regGender').value;
+  const birthPlace = document.getElementById('regBirthPlace').value.trim() || 'РП-Сити';
+  const maritalStatus = document.getElementById('regMaritalStatus').value;
+  const spouse = document.getElementById('regSpouse').value.trim();
+  const login = document.getElementById('regLogin').value.trim();
+  const pass = document.getElementById('regPassword').value;
+  const photo = document.getElementById('regPhotoData').value;
+  const err = document.getElementById('regError');
+
+  if (!fn||!ln||!dob||!login||!pass) { err.textContent='Заполните все обязательные поля'; return; }
+  if (pass.length < 6) { err.textContent='Пароль минимум 6 символов'; return; }
+  if (ADMIN_ACCOUNTS.find(a=>a.login===login)) { err.textContent='Логин недоступен'; return; }
+
+  showLoading('Создание паспорта...');
+  try {
+    const existing = await window.FS.getUser(login);
+    if (existing) { err.textContent='Логин уже занят'; hideLoading(); return; }
+
+    const passportId = 'RP-' + String(Date.now()).slice(-6) + '-' + String(Math.floor(Math.random()*999)+1).padStart(3,'0');
+    const now = new Date().toLocaleDateString('ru-RU');
+
+    const userData = {
+      password: pass,
+      firstName: fn, lastName: ln, middleName: mn,
+      dob, gender, birthPlace, maritalStatus,
+      spouse: maritalStatus==='Женат / Замужем' ? spouse : '',
+      citizenship: 'РП-Сити',
+      passportId, photo,
+      docs: { passport: { type:'passport', passportId, issued: now } },
+      bank: { balance: 0, transactions: [] }
+    };
+
+    await window.FS.setUser(login, userData);
+    currentUser = { ...userData, login };
+    LOCAL.set('session', { login, pass });
+    applyLoggedIn();
+
+    await addNotif('🪪','Паспорт выдан',`Паспорт гражданина оформлен. ID: ${passportId}`, login);
+
+    hideLoading();
+    showToast('✅ Паспорт выдан! ID: ' + passportId, 'success');
+    showPage('catalogPage');
+    renderCatalog();
+  } catch(e) {
+    err.textContent = 'Ошибка: ' + e.message;
+    hideLoading();
+  }
+}
+
+function doLogout() {
+  currentUser = null;
+  LOCAL.del('session');
+  document.getElementById('mainNav').style.display = 'none';
+  document.getElementById('headerActions').innerHTML = `<button class="btn btn-outline" onclick="showPage('loginPage')">Войти</button>`;
+  document.getElementById('adminNavTab').style.display = 'none';
+  showPage('loginPage');
+}
+
+function applyLoggedIn() {
+  document.getElementById('mainNav').style.display = 'flex';
+  if (currentUser.isAdmin) document.getElementById('adminNavTab').style.display = '';
+  const name = currentUser.isAdmin ? 'Admin' : (currentUser.firstName || currentUser.login);
+  document.getElementById('headerActions').innerHTML = `
+    <div class="notif-bell" onclick="toggleNotifs()" id="notifBellBtn">🔔
+      <span class="notif-badge" id="notifBadge" style="display:none">0</span>
+    </div>
+    <span style="font-size:13px;color:var(--text-muted)">👤 ${name}</span>
+    <button class="btn btn-outline" onclick="doLogout()">Выйти</button>`;
+  updateNotifBadge();
+}
+
+// ============================================================
+// NOTIFICATIONS
+// ============================================================
+async function addNotif(icon, title, text, loginTarget) {
+  const login = loginTarget || currentUser?.login;
+  if (!login || ADMIN_ACCOUNTS.find(a=>a.login===login)) return;
+  try {
+    const notifs = await window.FS.getNotifs(login);
+    notifs.unshift({ id: Date.now(), icon, title, text, time: new Date().toLocaleString('ru-RU'), read: false });
+    if (notifs.length > 50) notifs.splice(50);
+    await window.FS.setNotifs(login, notifs);
+    if (login === currentUser?.login) updateNotifBadge();
+  } catch(e) {}
+}
+
+async function updateNotifBadge() {
+  if (!currentUser || currentUser.isAdmin) return;
+  try {
+    const notifs = await window.FS.getNotifs(currentUser.login);
+    const unread = notifs.filter(n=>!n.read).length;
+    const badge = document.getElementById('notifBadge');
+    if (!badge) return;
+    if (unread > 0) { badge.style.display='flex'; badge.textContent=unread; }
+    else badge.style.display='none';
+  } catch(e) {}
+}
+
+async function toggleNotifs() {
+  const panel = document.getElementById('notifPanel');
+  panel.classList.toggle('open');
+  if (panel.classList.contains('open')) {
+    await renderNotifList();
+    await markNotifsRead();
+  }
+}
+
+async function renderNotifList() {
+  if (!currentUser || currentUser.isAdmin) return;
+  const el = document.getElementById('notifList');
+  el.innerHTML = '<div class="notif-empty">⏳ Загрузка...</div>';
+  try {
+    const notifs = await window.FS.getNotifs(currentUser.login);
+    if (!notifs.length) { el.innerHTML = '<div class="notif-empty">📭 Нет уведомлений</div>'; return; }
+    el.innerHTML = notifs.map(n => `
+      <div class="notif-item ${n.read?'':'unread'}">
+        <div class="notif-icon">${n.icon}</div>
+        <div class="notif-content">
+          <div class="notif-title">${n.title}</div>
+          <div class="notif-text">${n.text}</div>
+          <div class="notif-time">${n.time}</div>
+        </div>
+      </div>`).join('');
+  } catch(e) { el.innerHTML = '<div class="notif-empty">Ошибка загрузки</div>'; }
+}
+
+async function markNotifsRead() {
+  if (!currentUser || currentUser.isAdmin) return;
+  try {
+    const notifs = await window.FS.getNotifs(currentUser.login);
+    notifs.forEach(n => n.read = true);
+    await window.FS.setNotifs(currentUser.login, notifs);
+    updateNotifBadge();
+  } catch(e) {}
+}
+
+async function clearNotifs() {
+  if (!currentUser || currentUser.isAdmin) return;
+  await window.FS.setNotifs(currentUser.login, []);
+  renderNotifList();
+  updateNotifBadge();
+}
+
+document.addEventListener('click', e => {
+  const panel = document.getElementById('notifPanel');
+  const bell = document.getElementById('notifBellBtn');
+  if (panel && bell && !panel.contains(e.target) && !bell.contains(e.target)) panel.classList.remove('open');
+});
+
+// ============================================================
+// PAGE ROUTING
+// ============================================================
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  if (id==='catalogPage') renderCatalog();
+  if (id==='myDocsPage') renderMyDocs();
+  if (id==='profilePage') renderProfile();
+  if (id==='adminPage') renderAdminPage();
+  if (id==='bankPage') renderBank();
+}
+
+function switchTab(el, pageId) {
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  showPage(pageId);
+}
+
+function handlePhotoUpload(input, areaId, hiddenId) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    document.getElementById(hiddenId).value = e.target.result;
+    const area = document.getElementById(areaId);
+    area.classList.add('has-photo');
+    area.querySelector('.photo-preview').src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+// ============================================================
+// CATALOG
+// ============================================================
+function renderChainProgress() {
+  const userDocs = currentUser.docs || {};
+  let html = `<div class="chain-progress"><h3>🔗 Цепочка документов</h3><div class="chain-steps">`;
+  DOC_TYPES.forEach((doc, i) => {
+    const owned = !!userDocs[doc.id];
+    const prev = i > 0 ? !!userDocs[DOC_TYPES[i-1].id] : true;
+    const cls = owned ? 'done' : (prev ? 'active' : '');
+    if (i > 0) html += `<div class="chain-connector ${userDocs[DOC_TYPES[i-1].id]?'done':''}"></div>`;
+    html += `<div class="chain-step ${cls}"><div class="chain-step-icon">${doc.icon}</div><div class="chain-step-label">${doc.title.split(' ')[0]}</div></div>`;
+  });
+  document.getElementById('chainProgress').innerHTML = html + '</div></div>';
+}
+
+function renderCatalog() {
+  if (!currentUser || currentUser.isAdmin) return;
+  renderChainProgress();
+  const grid = document.getElementById('docCatalog');
+  const userDocs = currentUser.docs || {};
+  grid.innerHTML = DOC_TYPES.map(doc => {
+    const owned = !!userDocs[doc.id];
+    const reqMet = !doc.requires || !!userDocs[doc.requires];
+    const locked = !reqMet;
+    const reqMsg = locked ? `⛓️ Требует: ${DOC_TYPES.find(d=>d.id===doc.requires)?.title}` : '';
+    const status = owned ? `<span class="doc-status status-owned">✓ Оформлен</span>`
+      : locked ? `<span class="doc-status status-locked">🔒 Заблокирован</span>`
+      : `<span class="doc-status status-available">Доступен</span>`;
+    return `<div class="doc-card ${locked?'locked':''}" style="--card-color:${doc.color}"
+        onclick="${locked?`showToast('⛓️ Сначала: ${DOC_TYPES.find(d=>d.id===doc.requires)?.title}','error')`:owned?`viewDoc('${doc.id}')`:`openBuyModal('${doc.id}')`}">
+      <div class="doc-icon" style="background:${doc.iconBg}">${doc.icon}</div>
+      <div class="doc-title">${doc.title}</div>
+      <div class="doc-desc">${doc.desc}</div>
+      ${reqMsg?`<div class="req-chain">${reqMsg}</div>`:''}
+      <div class="doc-meta">
+        <div class="doc-price">${owned?'—':'💰 '+doc.price.toLocaleString()+' RP$'}</div>
+        ${status}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ============================================================
+// BUY MODAL
+// ============================================================
+function openBuyModal(docId) {
+  const doc = DOC_TYPES.find(d=>d.id===docId);
+  document.getElementById('buyModalTitle').textContent = `Оформить: ${doc.title}`;
+  let extra = '';
+  if (docId==='driver') extra = `
+    <div class="form-group"><label class="form-label">Категория</label>
+      <select class="form-input" id="buyCategory">${doc.categories.map(c=>`<option value="${c}">${c}</option>`).join('')}</select></div>
+    <div class="form-group"><label class="form-label">Регион</label><input class="form-input" id="buyRegion" value="РП-Сити"></div>`;
+  if (docId==='weapon') extra = `
+    <div class="form-group"><label class="form-label">Тип оружия</label>
+      <select class="form-input" id="buyWeaponType">${doc.weaponTypes.map(w=>`<option value="${w}">${w}</option>`).join('')}</select></div>
+    <div class="form-group"><label class="form-label">Регион выдачи</label><input class="form-input" id="buyWeaponRegion" value="РП-Сити"></div>`;
+  document.getElementById('buyModalBody').innerHTML = `
+    <div class="alert-box" style="margin-bottom:20px"><div class="alert-icon">ℹ️</div>
+      <div>Документ будет привязан к паспорту <strong>${currentUser.passportId}</strong>.</div></div>
+    ${extra}
+    <div class="cost-display"><div class="cost-label">Стоимость</div><div class="cost-amount">💰 ${doc.price.toLocaleString()} RP$</div></div>
+    <button class="btn btn-primary" style="width:100%;padding:13px" onclick="confirmBuy('${docId}')">✅ Оформить</button>
+    <p style="text-align:center;font-size:11px;color:var(--text-dim);margin-top:10px">Только для RolePlay</p>`;
+  openModal('buyModal');
+}
+
+async function confirmBuy(docId) {
+  const doc = DOC_TYPES.find(d=>d.id===docId);
+  const now = new Date().toLocaleDateString('ru-RU');
+  const expire = new Date(); expire.setFullYear(expire.getFullYear()+5);
+  let docData = { passportId: currentUser.passportId, issued: now };
+  if (docId==='driver') { docData.category=document.getElementById('buyCategory')?.value||'B'; docData.region=document.getElementById('buyRegion')?.value||'РП-Сити'; docData.expires=expire.toLocaleDateString('ru-RU'); }
+  if (docId==='weapon') { docData.weaponType=document.getElementById('buyWeaponType')?.value||'Пистолет'; docData.region=document.getElementById('buyWeaponRegion')?.value||'РП-Сити'; docData.class='Гражданское'; docData.expires=expire.toLocaleDateString('ru-RU'); }
+
+  showLoading('Сохранение...');
+  try {
+    const u = await window.FS.getUser(currentUser.login);
+    if (!u.docs) u.docs = {};
+    u.docs[docId] = { type:docId, ...docData };
+    await window.FS.setUser(currentUser.login, u);
+    currentUser.docs = u.docs;
+
+    const notifTexts = {
+      driver: `Водительское удостоверение категории ${docData.category} выдано. Действует до ${docData.expires}.`,
+      weapon: `Лицензия на оружие (${docData.weaponType}) выдана. Действует до ${docData.expires}.`,
+      passport: `Паспорт оформлен. ID: ${currentUser.passportId}.`
+    };
+    await addNotif(doc.icon, `Документ выдан: ${doc.title}`, notifTexts[docId]||`Оформлен ${now}.`);
+
+    closeModal('buyModal');
+    hideLoading();
+    showToast(`🎉 ${doc.icon} ${doc.title} — выдан!`, 'success');
+    renderCatalog();
+  } catch(e) { hideLoading(); showToast('Ошибка: '+e.message,'error'); }
+}
+
+// ============================================================
+// VIEW DOC
+// ============================================================
+function viewDoc(docId) {
+  const doc = DOC_TYPES.find(d=>d.id===docId);
+  document.getElementById('docViewTitle').textContent = doc.title;
+  document.getElementById('docViewBody').innerHTML = buildDocCard(doc, currentUser.docs[docId], currentUser);
+  openModal('docViewModal');
+}
+
+function buildDocCard(doc, docData, u) {
+  const photoHtml = u.photo ? `<img src="${u.photo}" style="width:100%;height:100%;object-fit:cover;border-radius:8px">` : `<span style="font-size:32px">👤</span>`;
+  const serialNum = doc.serial+'-'+u.passportId.replace('RP-','')+'-'+doc.id.slice(0,3).toUpperCase();
+  let extraRows = '';
+  if (doc.id==='passport') extraRows = `
+    <div class="doc-field"><label>Гражданство</label><span>${u.citizenship||'РП-Сити'}</span></div>
+    <div class="doc-field"><label>Пол</label><span>${u.gender||'—'}</span></div>
+    <div class="doc-field"><label>Место рождения</label><span>${u.birthPlace||'—'}</span></div>
+    <div class="doc-field"><label>Семейное положение</label><span>${u.maritalStatus||'—'}</span></div>
+    ${u.spouse?`<div class="doc-field"><label>Супруг(а)</label><span>${u.spouse}</span></div>`:''}`;
+  if (doc.id==='driver') extraRows = `
+    <div class="doc-field"><label>Категория</label><span>${docData.category||'B'}</span></div>
+    <div class="doc-field"><label>Регион</label><span>${docData.region||'—'}</span></div>
+    <div class="doc-field"><label>Срок действия</label><span>${docData.expires||'—'}</span></div>`;
+  if (doc.id==='weapon') extraRows = `
+    <div class="doc-field"><label>Тип оружия</label><span>${docData.weaponType||'—'}</span></div>
+    <div class="doc-field"><label>Класс</label><span>${docData.class||'Гражданское'}</span></div>
+    <div class="doc-field"><label>Регион</label><span>${docData.region||'—'}</span></div>
+    <div class="doc-field"><label>Срок действия</label><span>${docData.expires||'—'}</span></div>`;
+  return `
+    <div class="doc-output" style="border-top:4px solid ${doc.color}">
+      <div class="doc-output-header">
+        <div class="doc-output-emblem" style="background:${doc.iconBg}">${doc.icon}</div>
+        <div class="doc-output-meta"><h3>${doc.title}</h3><p>Государственный портал РП-Госуслуги</p></div>
+      </div>
+      <div style="display:flex;gap:16px">
+        <div style="flex:1">
+          <div class="doc-field"><label>Фамилия</label><span>${u.lastName||'—'}</span></div>
+          <div class="doc-field"><label>Имя</label><span>${u.firstName||'—'}</span></div>
+          <div class="doc-field"><label>Отчество</label><span>${u.middleName||'—'}</span></div>
+          <div class="doc-field"><label>Дата рождения</label><span>${u.dob?new Date(u.dob).toLocaleDateString('ru-RU'):'—'}</span></div>
+          ${extraRows}
+          <div class="doc-field"><label>Дата выдачи</label><span>${docData.issued||'—'}</span></div>
+          <div class="doc-field"><label>Номер документа</label><span class="doc-id-chip">${serialNum}</span></div>
+          <div class="doc-field"><label>Паспорт ID</label><span class="doc-id-chip" style="background:var(--accent)">${u.passportId}</span></div>
+        </div>
+        <div class="doc-output-photo">${photoHtml}</div>
+      </div>
+      <div class="doc-stamp" style="color:${doc.color};border-color:${doc.color}">${doc.stampText}</div>
+    </div>
+    <p style="font-size:11px;color:var(--text-dim);text-align:center;margin-top:12px;font-family:'IBM Plex Mono',monospace">⚠️ ТОЛЬКО ДЛЯ ROLEPLAY</p>`;
+}
+
+// ============================================================
+// MY DOCS
+// ============================================================
+function renderMyDocs() {
+  if (!currentUser||currentUser.isAdmin) return;
+  const u = currentUser;
+  document.getElementById('userBar').innerHTML = `
+    <div class="user-bar">
+      <div class="avatar">${u.photo?`<img src="${u.photo}">`:'👤'}</div>
+      <div class="info"><strong>${u.lastName} ${u.firstName} ${u.middleName||''}</strong>
+        <span>@${u.login} · ${u.dob?new Date(u.dob).toLocaleDateString('ru-RU'):''}</span></div>
+      <div class="passport-id">🪪 ${u.passportId}</div>
+    </div>`;
+  const grid = document.getElementById('myDocsGrid');
+  const userDocs = u.docs||{};
+  if (!Object.keys(userDocs).length) { grid.innerHTML='<p style="color:var(--text-muted)">Нет документов.</p>'; return; }
+  grid.innerHTML = DOC_TYPES.filter(dt=>userDocs[dt.id]).map(dt=>`
+    <div class="doc-card" style="--card-color:${dt.color}" onclick="viewDoc('${dt.id}')">
+      <div class="doc-icon" style="background:${dt.iconBg}">${dt.icon}</div>
+      <div class="doc-title">${dt.title}</div>
+      <div class="doc-desc">Выдан: ${userDocs[dt.id].issued}</div>
+      <div class="doc-meta">
+        <span class="doc-id-chip" style="font-size:10px">${u.passportId}</span>
+        <span class="doc-status status-owned">✓ Активен</span>
+      </div>
+    </div>`).join('');
+}
+
+// ============================================================
+// PROFILE
+// ============================================================
+function renderProfile() {
+  if (!currentUser||currentUser.isAdmin) return;
+  const u = currentUser;
+  const photoHtml = u.photo?`<img src="${u.photo}" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`:'👤';
+  document.getElementById('profileContent').innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:24px;max-width:500px">
+      <div style="display:flex;align-items:center;gap:20px">
+        <div style="width:80px;height:80px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:36px;overflow:hidden;flex-shrink:0">${photoHtml}</div>
+        <div><div style="font-size:22px;font-weight:700">${u.lastName} ${u.firstName} ${u.middleName||''}</div>
+          <div style="font-family:'IBM Plex Mono',monospace;color:var(--accent);font-size:14px;margin-top:4px">${u.passportId}</div></div>
+      </div>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:24px;display:grid;grid-template-columns:1fr 1fr;gap:16px">
+        <div class="doc-field"><label>Логин</label><span>@${u.login}</span></div>
+        <div class="doc-field"><label>Пол</label><span>${u.gender||'—'}</span></div>
+        <div class="doc-field"><label>Дата рождения</label><span>${u.dob?new Date(u.dob).toLocaleDateString('ru-RU'):'—'}</span></div>
+        <div class="doc-field"><label>Гражданство</label><span>${u.citizenship||'РП-Сити'}</span></div>
+        <div class="doc-field"><label>Место рождения</label><span>${u.birthPlace||'—'}</span></div>
+        <div class="doc-field"><label>Семейное положение</label><span>${u.maritalStatus||'—'}</span></div>
+        ${u.spouse?`<div class="doc-field" style="grid-column:1/-1"><label>Супруг(а)</label><span>${u.spouse}</span></div>`:''}
+        <div class="doc-field" style="grid-column:1/-1"><label>Паспорт ID</label><span class="doc-id-chip">${u.passportId}</span></div>
+      </div>
+    </div>`;
+}
+
+// ============================================================
+// BANK
+// ============================================================
+function renderBank() {
+  if (!currentUser||currentUser.isAdmin) return;
+  const bank = currentUser.bank || { balance:0, transactions:[] };
+  const cardNum = 'RP '+currentUser.passportId.replace('RP-','').replace('-',' ')+' 0001';
+  const txHtml = !bank.transactions?.length
+    ? '<div class="bank-empty">📭 История операций пуста</div>'
+    : bank.transactions.map(tx=>`
+      <div class="bank-tx-item">
+        <div class="bank-tx-icon ${tx.type}">${tx.type==='in'?'📥':'📤'}</div>
+        <div class="bank-tx-info">
+          <div class="bank-tx-title">${tx.title}</div>
+          ${tx.comment?`<div class="bank-tx-comment">💬 ${tx.comment}</div>`:''}
+          <div class="bank-tx-date">${tx.date}</div>
+        </div>
+        <div class="bank-tx-amount ${tx.type}">${tx.type==='in'?'+':'−'}${tx.amount.toLocaleString()} RP$</div>
+      </div>`).join('');
+  document.getElementById('bankContent').innerHTML = `
+    <div class="bank-header">
+      <div style="position:relative;z-index:1">
+        <div class="bank-balance-label">Баланс счёта</div>
+        <div class="bank-balance"><span>RP$</span> ${(bank.balance||0).toLocaleString()}</div>
+        <div class="bank-card-num">Карта: ${cardNum}</div>
+      </div>
+    </div>
+    <div class="bank-actions-row">
+      <div class="bank-action-btn" onclick="openModal('depositModal')"><div class="icon">💰</div><div class="label">Пополнить</div><div class="desc">Добавить средства</div></div>
+      <div class="bank-action-btn" onclick="openModal('transferModal')"><div class="icon">📤</div><div class="label">Перевод</div><div class="desc">Отправить другому</div></div>
+      <div class="bank-action-btn" onclick="refreshBank()"><div class="icon">🔄</div><div class="label">Обновить</div><div class="desc">Синхронизация</div></div>
+    </div>
+    <div class="bank-tx-list">
+      <div class="bank-tx-header">
+        <span style="font-size:14px;font-weight:700">История операций</span>
+        <span style="font-size:12px;color:var(--text-dim);font-family:'IBM Plex Mono',monospace">${bank.transactions?.length||0} записей</span>
+      </div>
+      ${txHtml}
+    </div>`;
+}
+
+async function refreshBank() {
+  showLoading('Синхронизация...');
+  try {
+    const u = await window.FS.getUser(currentUser.login);
+    currentUser.bank = u.bank || { balance:0, transactions:[] };
+    hideLoading();
+    renderBank();
+    showToast('✓ Данные обновлены', 'success');
+  } catch(e) { hideLoading(); showToast('Ошибка синхронизации','error'); }
+}
+
+async function doDeposit() {
+  const amount = parseInt(document.getElementById('depositAmount').value);
+  const comment = document.getElementById('depositComment').value.trim();
+  if (!amount||amount<=0) { showToast('Укажите корректную сумму','error'); return; }
+  showLoading('Сохранение...');
+  try {
+    const u = await window.FS.getUser(currentUser.login);
+    if (!u.bank) u.bank = { balance:0, transactions:[] };
+    u.bank.balance += amount;
+    u.bank.transactions.unshift({ type:'in', title:'Пополнение счёта', comment, amount, date:new Date().toLocaleString('ru-RU') });
+    await window.FS.setUser(currentUser.login, u);
+    currentUser.bank = u.bank;
+    await addNotif('💰','Счёт пополнен',`Зачислено ${amount.toLocaleString()} RP$. ${comment?'Комментарий: '+comment:''}`);
+    closeModal('depositModal');
+    document.getElementById('depositAmount').value='';
+    document.getElementById('depositComment').value='';
+    hideLoading();
+    showToast(`✅ +${amount.toLocaleString()} RP$`, 'success');
+    renderBank();
+  } catch(e) { hideLoading(); showToast('Ошибка: '+e.message,'error'); }
+}
+
+async function doTransfer() {
+  const targetLogin = document.getElementById('transferTarget').value.trim();
+  const amount = parseInt(document.getElementById('transferAmount').value);
+  const comment = document.getElementById('transferComment').value.trim();
+  const errEl = document.getElementById('transferError');
+  errEl.textContent = '';
+  if (!targetLogin) { errEl.textContent='Укажите логин получателя'; return; }
+  if (targetLogin===currentUser.login) { errEl.textContent='Нельзя перевести самому себе'; return; }
+  if (!amount||amount<=0) { errEl.textContent='Укажите корректную сумму'; return; }
+  showLoading('Перевод...');
+  try {
+    const sender = await window.FS.getUser(currentUser.login);
+    const recipient = await window.FS.getUser(targetLogin);
+    if (!recipient) { errEl.textContent='Получатель не найден'; hideLoading(); return; }
+    if (!sender.bank) sender.bank = { balance:0, transactions:[] };
+    if ((sender.bank.balance||0) < amount) { errEl.textContent='Недостаточно средств'; hideLoading(); return; }
+
+    sender.bank.balance -= amount;
+    sender.bank.transactions.unshift({ type:'out', title:`Перевод → @${targetLogin}`, comment, amount, date:new Date().toLocaleString('ru-RU') });
+    await window.FS.setUser(currentUser.login, sender);
+    currentUser.bank = sender.bank;
+
+    if (!recipient.bank) recipient.bank = { balance:0, transactions:[] };
+    recipient.bank.balance += amount;
+    recipient.bank.transactions.unshift({ type:'in', title:`Перевод от @${currentUser.login}`, comment, amount, date:new Date().toLocaleString('ru-RU') });
+    await window.FS.setUser(targetLogin, recipient);
+
+    await addNotif('📤','Перевод отправлен',`${amount.toLocaleString()} RP$ → @${targetLogin}. ${comment?'Комментарий: '+comment:''}`);
+    await addNotif('📥','Входящий перевод',`${amount.toLocaleString()} RP$ от @${currentUser.login}. ${comment?'Комментарий: '+comment:''}`, targetLogin);
+
+    closeModal('transferModal');
+    document.getElementById('transferTarget').value='';
+    document.getElementById('transferAmount').value='';
+    document.getElementById('transferComment').value='';
+    hideLoading();
+    showToast(`✅ Перевод ${amount.toLocaleString()} RP$ → @${targetLogin}`, 'success');
+    renderBank();
+  } catch(e) { hideLoading(); showToast('Ошибка: '+e.message,'error'); }
+}
+
+// ============================================================
+// ADMIN
+// ============================================================
+async function renderAdminPage() {
+  if (!currentUser?.isAdmin) return;
+  document.getElementById('adminContent').innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)">⏳ Загрузка...</div>';
+  try {
+    const users = await window.FS.getAllUsers();
+    const userList = Object.entries(users);
+    const rows = userList.map(([login, u]) => {
+      const badges = DOC_TYPES.map(d=>`<span style="font-size:16px;opacity:${!!(u.docs||{})[d.id]?1:0.2}">${d.icon}</span>`).join(' ');
+      const bal = (u.bank?.balance||0).toLocaleString();
+      return `<tr>
+        <td>${u.lastName||''} ${u.firstName||''}</td>
+        <td style="font-family:'IBM Plex Mono',monospace;color:var(--accent)">${u.passportId}</td>
+        <td>@${login}</td>
+        <td>${badges}</td>
+        <td style="font-family:'IBM Plex Mono',monospace;color:var(--green)">${bal} RP$</td>
+        <td>
+          <button class="btn btn-outline" style="font-size:11px;padding:5px 10px" onclick="adminViewUser('${login}')">Просмотр</button>
+          <button class="btn btn-outline" style="font-size:11px;padding:5px 10px;border-color:var(--danger);color:var(--danger)" onclick="adminDeleteUser('${login}')">Удалить</button>
+        </td>
+      </tr>`;
+    }).join('');
+
+    document.getElementById('adminContent').innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:16px;margin-bottom:28px">
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;text-align:center">
+          <div style="font-size:28px;font-weight:700;color:var(--accent)">${userList.length}</div>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:4px">Аккаунтов</div>
+        </div>
+        ${DOC_TYPES.map(d=>`<div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;text-align:center">
+          <div style="font-size:28px;font-weight:700;color:${d.color}">${userList.filter(([,u])=>!!(u.docs||{})[d.id]).length}</div>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:4px">${d.icon} ${d.title.split(' ')[0]}</div>
+        </div>`).join('')}
+      </div>
+      <p class="section-title">Все аккаунты</p>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden;overflow-x:auto;margin-bottom:28px">
+        <table class="admin-table">
+          <thead><tr><th>ФИО</th><th>Паспорт ID</th><th>Логин</th><th>Документы</th><th>Баланс</th><th>Действия</th></tr></thead>
+          <tbody>${rows||'<tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:24px">Нет пользователей</td></tr>'}</tbody>
+        </table>
+      </div>
+      <p class="section-title">Выдать документ</p>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:24px;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:28px">
+        <div class="form-group" style="margin:0;flex:1;min-width:150px"><label class="form-label">Логин</label><input class="form-input" id="adminTargetLogin" placeholder="login"></div>
+        <div class="form-group" style="margin:0;flex:1;min-width:150px"><label class="form-label">Документ</label>
+          <select class="form-input" id="adminDocType">${DOC_TYPES.map(d=>`<option value="${d.id}">${d.icon} ${d.title}</option>`).join('')}</select></div>
+        <button class="btn btn-primary" onclick="adminGrantDoc()">Выдать</button>
+      </div>
+      <p class="section-title">Начислить средства</p>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:24px;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
+        <div class="form-group" style="margin:0;flex:1;min-width:140px"><label class="form-label">Логин</label><input class="form-input" id="adminBankTarget" placeholder="login"></div>
+        <div class="form-group" style="margin:0;flex:1;min-width:100px"><label class="form-label">Сумма RP$</label><input class="form-input" type="number" id="adminBankAmount" placeholder="1000"></div>
+        <div class="form-group" style="margin:0;flex:2;min-width:150px"><label class="form-label">Комментарий</label><input class="form-input" id="adminBankComment" placeholder="Начисление от администратора"></div>
+        <button class="btn btn-success" onclick="adminGrantMoney()">Начислить</button>
+      </div>`;
+  } catch(e) {
+    document.getElementById('adminContent').innerHTML = `<div style="color:var(--danger)">Ошибка загрузки: ${e.message}</div>`;
+  }
+}
+
+async function adminViewUser(login) {
+  try {
+    const u = await window.FS.getUser(login);
+    if (!u) return;
+    document.getElementById('docViewTitle').textContent = 'Данные: @'+login;
+    const photoHtml = u.photo?`<img src="${u.photo}" style="width:100%;height:100%;object-fit:cover;border-radius:8px">`:'👤';
+    const docsHtml = DOC_TYPES.map(doc=>{
+      const d=(u.docs||{})[doc.id];
+      if(!d)return'';
+      return`<div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">${buildDocCard(doc,d,{...u,login})}</div>`;
+    }).join('');
+    document.getElementById('docViewBody').innerHTML = `
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:20px">
+        <div style="width:56px;height:56px;border-radius:50%;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:26px;overflow:hidden">${photoHtml}</div>
+        <div><strong style="font-size:16px">${u.lastName} ${u.firstName} ${u.middleName||''}</strong><br>
+          <span style="font-family:'IBM Plex Mono',monospace;color:var(--accent);font-size:13px">${u.passportId}</span><br>
+          <span style="font-size:12px;color:var(--text-muted)">${u.maritalStatus||''} ${u.birthPlace?'· '+u.birthPlace:''}</span>
+        </div>
+      </div>
+      ${docsHtml||'<p style="color:var(--text-muted)">Нет документов</p>'}`;
+    openModal('docViewModal');
+  } catch(e) { showToast('Ошибка: '+e.message,'error'); }
+}
+
+async function adminDeleteUser(login) {
+  if (!confirm('Удалить аккаунт @'+login+'?')) return;
+  showLoading('Удаление...');
+  try {
+    await window.FS.deleteUser(login);
+    hideLoading();
+    showToast('🗑️ Удалён','success');
+    renderAdminPage();
+  } catch(e) { hideLoading(); showToast('Ошибка: '+e.message,'error'); }
+}
+
+async function adminGrantDoc() {
+  const login = document.getElementById('adminTargetLogin').value.trim();
+  const docId = document.getElementById('adminDocType').value;
+  if (!login) { showToast('Укажите логин','error'); return; }
+  showLoading('Выдача...');
+  try {
+    const u = await window.FS.getUser(login);
+    if (!u) { hideLoading(); showToast('Пользователь не найден','error'); return; }
+    const doc = DOC_TYPES.find(d=>d.id===docId);
+    const now = new Date().toLocaleDateString('ru-RU');
+    const expire = new Date(); expire.setFullYear(expire.getFullYear()+5);
+    if (!u.docs) u.docs = {};
+    u.docs[docId] = { type:docId, passportId:u.passportId, issued:now,
+      ...(docId==='driver'?{category:'B',region:'РП-Сити',expires:expire.toLocaleDateString('ru-RU')}:{}),
+      ...(docId==='weapon'?{weaponType:'Пистолет',class:'Гражданское',region:'РП-Сити',expires:expire.toLocaleDateString('ru-RU')}:{}) };
+    await window.FS.setUser(login, u);
+    await addNotif(doc.icon,`Документ выдан администратором: ${doc.title}`,`Оформлен ${now}.`,login);
+    hideLoading();
+    showToast(`✅ ${doc.icon} выдан @${login}`,'success');
+    renderAdminPage();
+  } catch(e) { hideLoading(); showToast('Ошибка: '+e.message,'error'); }
+}
+
+async function adminGrantMoney() {
+  const login = document.getElementById('adminBankTarget').value.trim();
+  const amount = parseInt(document.getElementById('adminBankAmount').value);
+  const comment = document.getElementById('adminBankComment').value.trim()||'Начисление от администратора';
+  if (!login||!amount||amount<=0) { showToast('Заполните все поля','error'); return; }
+  showLoading('Начисление...');
+  try {
+    const u = await window.FS.getUser(login);
+    if (!u) { hideLoading(); showToast('Пользователь не найден','error'); return; }
+    if (!u.bank) u.bank = { balance:0, transactions:[] };
+    u.bank.balance += amount;
+    u.bank.transactions.unshift({ type:'in', title:'Начисление администратором', comment, amount, date:new Date().toLocaleString('ru-RU') });
+    await window.FS.setUser(login, u);
+    await addNotif('💰','Начисление от администратора',`Зачислено ${amount.toLocaleString()} RP$. ${comment}`,login);
+    hideLoading();
+    showToast(`✅ ${amount.toLocaleString()} RP$ → @${login}`,'success');
+    renderAdminPage();
+  } catch(e) { hideLoading(); showToast('Ошибка: '+e.message,'error'); }
+}
+
+// ============================================================
+// MODAL / TOAST
+// ============================================================
+function openModal(id) { document.getElementById(id).classList.add('active'); }
+function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+document.querySelectorAll('.modal-overlay').forEach(m => {
+  m.addEventListener('click', e => { if (e.target===m) m.classList.remove('active'); });
+});
+function showToast(msg, type='') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast show '+type;
+  setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+// ============================================================
+// START
+// ============================================================
+init();
+</script>
+</body>
+</html>
